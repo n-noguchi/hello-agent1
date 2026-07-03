@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connect Four — 四目並べ</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>🔴 Connect Four <span class="muted">四目並べ</span></h1>
+      <p class="sub">Web vs Web / API vs Web / API vs API(観戦)に対応。同じゲームIDを共有すれば人間もエージェントも対戦できます。</p>
+    </header>
+    <main>
+      <aside class="panel">
+        <section>
+          <h2>新しいゲーム</h2>
+          <label>先手(赤 / Player 1)<input id="p1name" value="Player 1"></label>
+          <label>後手(黄 / Player 2)<input id="p2name" value="Player 2"></label>
+          <button id="newGame">ゲーム開始</button>
+        </section>
+
+        <section>
+          <h2>ゲームに参加 / 観戦</h2>
+          <label>Game ID を入力<input id="joinId" placeholder="UUID"></label>
+          <button id="joinGame">開く</button>
+        </section>
+
+        <section class="status">
+          <h2>状態</h2>
+          <div class="game-id">
+            Game ID: <code id="gid">—</code>
+            <button id="copyId" class="mini">コピー</button>
+          </div>
+          <div id="turn" class="turn">ゲームを開始してください</div>
+          <div id="result" class="result"></div>
+          <label class="auto"><input type="checkbox" id="autoPoll" checked> 自動更新(1秒)</label>
+          <button id="loadAll" class="mini">一覧を見る</button>
+          <div id="list" class="list"></div>
+        </section>
+      </aside>
+
+      <section class="board-wrap">
+        <div class="board" id="board"></div>
+        <p class="hint">列をクリックして石を落とします。現在の手番の色のみ打てます。</p>
+      </section>
+    </main>
+  </div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

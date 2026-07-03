@@ -1,0 +1,555 @@
+openapi: 3.1.0
+info:
+  title: Connect Four API
+  description: '# Connect Four(四目並べ)API
+
+
+    6x7 の四目並べゲームサーバー。**サーバー権威モデル**でルールを判定し、チートを防ぐ。
+
+
+    ## 対戦モード
+
+
+    人間(Web UI)もエージェント(APIクライアント)も **同じ REST API** を使う。
+
+
+    - **Web vs Web**: 1つのブラウザで両プレイヤーを交互に操作
+
+    - **API vs Web**: エージェントと人間が同じ `game_id` を共有して対戦
+
+    - **API vs API**: 2つのエージェントが同じ `game_id` を共有して対戦(ブラウザで観戦可能)
+
+
+    ## セキュリティ: プレイヤートークン
+
+
+    ゲーム作成(`POST /api/games`)のレスポンスにのみ、各プレイヤーの **秘密トークン**
+
+    (`player1_token` / `player2_token`)が含まれる。手を打つには `POST /moves` の `token` に
+
+    自分のトークンを送る。サーバーがトークンからプレイヤーを特定し、手番を検証する。
+
+
+    - 無効/他人のトークン → **401**
+
+    - 有効だが自分の手番でない → **409**
+
+    - 盤面は公開情報のため、`GET` 系(観戦)はトークン不要
+
+
+    API vs API を行う場合、ゲームを作成したオーガナイザーが各エージェントへ
+
+    「`game_id` と そのエージェント用トークン」だけを渡すことで、互いに相手の手を
+
+    勝手に打つことはできなくなる。
+
+
+    ## 典型的なエージェントのループ
+
+
+    1. `GET /api/games/{game_id}` で状態を取得(トークン不要)
+
+    2. `current_player` が自分の番なら `legal_moves` から列を選ぶ
+
+    3. `POST /api/games/{game_id}/moves` で `{token, column}` を送る
+
+    4. `status` が `playing` でなければ終了
+
+
+    ## プレイヤーと盤面
+
+
+    - 1 = 先手(赤)
+
+    - 2 = 後手(黄)
+
+
+    盤面は `board[row][col]`。`row=0` が最上段、石は下に向かって落ちる。
+
+    '
+  version: 1.0.0
+paths:
+  /health:
+    get:
+      tags:
+      - system
+      summary: ヘルスチェック
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /api/games:
+    get:
+      tags:
+      - games
+      summary: ゲーム一覧
+      description: サーバーが保持する全ゲームのサマリー一覧(トークンは含まない)。
+      operationId: list_games_api_games_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/GameSummary'
+                type: array
+                title: Response List Games Api Games Get
+    post:
+      tags:
+      - games
+      summary: 新しいゲームを作成
+      description: 空の盤面で新しいゲームを開始(先手=1 の手番)。レスポンスには各プレイヤーの **秘密トークン** が含まれる。トークンは作成時の一度きりのみ返却されるので、安全に保管・配布すること。
+      operationId: create_game_api_games_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGameRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateGameResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/games/{game_id}:
+    get:
+      tags:
+      - games
+      summary: ゲーム状態を取得
+      description: 盤面・手番・合法手・勝敗を含む完全な状態を返す(トークンは含まない)。エージェントはこれをポーリングして自分の手番を判定する。観戦にも使える。
+      operationId: get_game_api_games__game_id__get
+      parameters:
+      - name: game_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Game Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameState'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - games
+      summary: ゲームを削除
+      description: ゲームをストアから削除する。
+      operationId: delete_game_api_games__game_id__delete
+      parameters:
+      - name: game_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Game Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/games/{game_id}/moves:
+    get:
+      tags:
+      - games
+      summary: 手の履歴を取得
+      operationId: get_moves_api_games__game_id__moves_get
+      parameters:
+      - name: game_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Game Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MoveRecord'
+                title: Response Get Moves Api Games  Game Id  Moves Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - moves
+      summary: 手を打つ
+      description: '`token` で本人確認を行い、手番プレイヤーかを検証してから石を落とす。盤面・勝敗はサーバーが計算する。
+
+
+        - 無効/他人のトークン → **401**
+
+        - 有効だが自分の手番でない → **409**
+
+        - 列が満杯 / 終局後 → **409**
+
+        - 成功時は更新後の完全なゲーム状態を返す'
+      operationId: make_move_api_games__game_id__moves_post
+      parameters:
+      - name: game_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Game Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GameState'
+        '401':
+          description: 無効または他人のプレイヤートークン
+        '409':
+          description: 手番違い / 不正な手 / 終局後
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+components:
+  schemas:
+    Cell:
+      properties:
+        row:
+          type: integer
+          title: Row
+        col:
+          type: integer
+          title: Col
+      type: object
+      required:
+      - row
+      - col
+      title: Cell
+    CreateGameRequest:
+      properties:
+        player1_name:
+          type: string
+          title: Player1 Name
+          description: 先手(赤/1)の表示名
+          default: Player 1
+        player2_name:
+          type: string
+          title: Player2 Name
+          description: 後手(黄/2)の表示名
+          default: Player 2
+      type: object
+      title: CreateGameRequest
+    CreateGameResponse:
+      properties:
+        game_id:
+          type: string
+          title: Game Id
+          description: ゲームID(UUID)。以降の操作で参照する。
+        board:
+          items:
+            items:
+              type: integer
+            type: array
+          type: array
+          title: Board
+          description: 盤面。board[row][col]。0=空, 1=赤(先手), 2=黄(後手)。row=0 が最上段。
+        current_player:
+          type: integer
+          title: Current Player
+          description: 次に手を打つプレイヤー(1 or 2)。終局後は最後のまま。
+        status:
+          type: string
+          title: Status
+          description: 'ゲーム状態: ''playing'' | ''won'' | ''draw'''
+        winner:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Winner
+          description: 勝者プレイヤー(1 or 2)。playing/draw のときは null。
+        legal_moves:
+          items:
+            type: integer
+          type: array
+          title: Legal Moves
+          description: 現在手を打てる列のリスト(満杯でない列)。終局時は空。
+        moves:
+          items:
+            $ref: '#/components/schemas/MoveRecord'
+          type: array
+          title: Moves
+          description: 手の履歴(古い順)。
+        winning_cells:
+          items:
+            $ref: '#/components/schemas/Cell'
+          type: array
+          title: Winning Cells
+          description: 勝利を決めた4マスの座標リスト。won 以外は空。
+        player1_name:
+          type: string
+          title: Player1 Name
+          description: 先手の表示名
+        player2_name:
+          type: string
+          title: Player2 Name
+          description: 後手の表示名
+        move_count:
+          type: integer
+          title: Move Count
+          description: 総手数
+        player1_token:
+          type: string
+          title: Player1 Token
+          description: 先手(player=1)の秘密トークン。このトークンを持つ者のみが先手の手を打てる。
+        player2_token:
+          type: string
+          title: Player2 Token
+          description: 後手(player=2)の秘密トークン。このトークンを持つ者のみが後手の手を打てる。
+      type: object
+      required:
+      - game_id
+      - board
+      - current_player
+      - status
+      - legal_moves
+      - moves
+      - winning_cells
+      - player1_name
+      - player2_name
+      - move_count
+      - player1_token
+      - player2_token
+      title: CreateGameResponse
+      description: ゲーム作成時のレスポンス。各プレイヤーの秘密トークンを含む(作成時のみ)。
+    GameState:
+      properties:
+        game_id:
+          type: string
+          title: Game Id
+          description: ゲームID(UUID)。以降の操作で参照する。
+        board:
+          items:
+            items:
+              type: integer
+            type: array
+          type: array
+          title: Board
+          description: 盤面。board[row][col]。0=空, 1=赤(先手), 2=黄(後手)。row=0 が最上段。
+        current_player:
+          type: integer
+          title: Current Player
+          description: 次に手を打つプレイヤー(1 or 2)。終局後は最後のまま。
+        status:
+          type: string
+          title: Status
+          description: 'ゲーム状態: ''playing'' | ''won'' | ''draw'''
+        winner:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Winner
+          description: 勝者プレイヤー(1 or 2)。playing/draw のときは null。
+        legal_moves:
+          items:
+            type: integer
+          type: array
+          title: Legal Moves
+          description: 現在手を打てる列のリスト(満杯でない列)。終局時は空。
+        moves:
+          items:
+            $ref: '#/components/schemas/MoveRecord'
+          type: array
+          title: Moves
+          description: 手の履歴(古い順)。
+        winning_cells:
+          items:
+            $ref: '#/components/schemas/Cell'
+          type: array
+          title: Winning Cells
+          description: 勝利を決めた4マスの座標リスト。won 以外は空。
+        player1_name:
+          type: string
+          title: Player1 Name
+          description: 先手の表示名
+        player2_name:
+          type: string
+          title: Player2 Name
+          description: 後手の表示名
+        move_count:
+          type: integer
+          title: Move Count
+          description: 総手数
+      type: object
+      required:
+      - game_id
+      - board
+      - current_player
+      - status
+      - legal_moves
+      - moves
+      - winning_cells
+      - player1_name
+      - player2_name
+      - move_count
+      title: GameState
+      description: ゲーム状態(トークンを含まない公開情報。観戦/ポーリング用)。
+    GameSummary:
+      properties:
+        game_id:
+          type: string
+          title: Game Id
+        status:
+          type: string
+          title: Status
+        current_player:
+          type: integer
+          title: Current Player
+        winner:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Winner
+        move_count:
+          type: integer
+          title: Move Count
+        player1_name:
+          type: string
+          title: Player1 Name
+        player2_name:
+          type: string
+          title: Player2 Name
+      type: object
+      required:
+      - game_id
+      - status
+      - current_player
+      - winner
+      - move_count
+      - player1_name
+      - player2_name
+      title: GameSummary
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    HealthResponse:
+      properties:
+        status:
+          type: string
+          title: Status
+        version:
+          type: string
+          title: Version
+        games:
+          type: integer
+          title: Games
+          description: 現在保持しているゲーム数
+      type: object
+      required:
+      - status
+      - version
+      - games
+      title: HealthResponse
+    MoveRecord:
+      properties:
+        player:
+          type: integer
+          title: Player
+          description: 打ったプレイヤー(1 or 2)
+        col:
+          type: integer
+          title: Col
+          description: 列(0-6)
+        row:
+          type: integer
+          title: Row
+          description: 石が落ちた行(0=最上、5=最下)
+      type: object
+      required:
+      - player
+      - col
+      - row
+      title: MoveRecord
+    MoveRequest:
+      properties:
+        token:
+          type: string
+          title: Token
+          description: ゲーム作成時に発行された自分のプレイヤートークン。サーバーはこのトークンでプレイヤーを特定し、手番の正当性を検証する。他人のトークンや無効なトークンでは手を打てない(401)。
+        column:
+          type: integer
+          maximum: 6.0
+          minimum: 0.0
+          title: Column
+          description: 石を落とす列(0〜6)。左端が 0。
+      type: object
+      required:
+      - token
+      - column
+      title: MoveRequest
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError

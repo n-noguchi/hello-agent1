@@ -1,0 +1,14 @@
+services:
+  connect4:
+    build: ./backend
+    container_name: connect4-server
+    ports:
+      - "8000:8000"
+    environment:
+      # エージェント(別プロセス/別ホスト)からのAPI呼出を許可するため全許可
+      CORS_ORIGINS: "*"
+    volumes:
+      # 開発時のホットリロード（ソースと静的リソースをマウント）
+      - ./backend/app:/app/app
+      - ./backend/static:/app/static
+    restart: unless-stopped
